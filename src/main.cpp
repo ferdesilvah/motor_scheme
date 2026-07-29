@@ -1,9 +1,17 @@
 /*
- * A4988 Stepper Motor Driver Control for Peristaltic Pump
- * Arduino Uno R3 with HiLetgo A4988 V3 Shield
- * 
- * This code enables/disables and controls a stepper motor
- * using Port A (analog pins) on the Arduino Uno
+ * Stepper Motor Driver Control for Peristaltic Pump
+ * Arduino Uno R3 with CNC Shield V3
+ *
+ * Drivers:      2x TMC2209 (generic module), Vref 0.50 V
+ * Motor supply: 24 V  -- TMC2209 max is ~29 V. DO NOT RAISE.
+ *                        (A4988 tolerates 35 V and DRV8825 45 V; this does not.)
+ *
+ * Driver history: docs originally described A4988, but the hardware in use was
+ * DRV8825 running at Vref ~3.5 V -- a ~7 A limit on a 1.5 A part, which disabled
+ * current limiting and caused repeated thermal shutdowns. Replaced with TMC2209.
+ * See CONFIGURATION.md.
+ *
+ * STEP/DIR/ENABLE below are digital pins D2/D3/D5/D6/D8 -- not the analog port.
  */
 
 #include <Arduino.h>
@@ -21,9 +29,30 @@
 #define ENABLE_PIN   8    // Enable pin (D8)
 
 // Motor speed parameters
-#define STEP_DELAY 150   // Microseconds between steps (lower = faster, higher = slower)
+//
+// STEP_DELAY is the FULL step period in microseconds. rotateSteps() splits it
+// into two halves (STEP_DELAY/2 high, STEP_DELAY/2 low), so one step costs
+// STEP_DELAY total -- not 2x STEP_DELAY.
+//
+//   RPM = (1000000 / STEP_DELAY) / STEPS_PER_REV * 60
+//
+//   STEP_DELAY | RPM  | 450 rev takes
+//   -----------|------|--------------
+//      500 us  | 600  |  45 s   (likely stalls under pump load)
+//     1000 us  | 300  |  90 s   <-- current setting
+//     1500 us  | 200  | 135 s
+//     2000 us  | 150  | 180 s
+//
+// A loaded NEMA 17 on a peristaltic head will not track much above ~300-400 RPM.
+// A stalled motor still draws full chopper current while doing no work, which is
+// the hottest possible operating point -- if the motor buzzes without turning,
+// raise STEP_DELAY rather than lowering it.
+//
+// NOTE: driver temperature is set mainly by the A4988 Vref current pot and by
+// total time energized, NOT by step rate. See CONFIGURATION.md.
+#define STEP_DELAY 1000  // Full step period in microseconds (~300 RPM)
 #define STEPS_PER_REV 200 // Standard stepper motor (NEMA 17)
-#define PUMP_PAUSE 2000  // Pause between pump cycles in milliseconds
+#define PUMP_PAUSE 5000  // Pause between pump phases in milliseconds (driver cooling)
 
 // Function prototypes
 void enableMotor(int motor);    // motor: 1 or 2
@@ -75,7 +104,7 @@ void setup() {
   Serial.println("Motor 1 (X): Step=D2, Dir=D5");
   Serial.println("Motor 2 (Y): Step=D3, Dir=D6");
   Serial.println("Shared Enable: D8 (LOW=ON, HIGH=OFF)");
-  Serial.println("Motor power: 12-36V DC required!");
+  Serial.println("Motor power: 24V DC required (TMC2209 max ~29V!)");
   Serial.println("========================================\n");
 }
 
@@ -210,13 +239,19 @@ void rotateSteps(int motor, long steps, boolean forward) {
 
 /**
  * Pump sequence: Inlet (Motor 2) -> Pause -> Outlet (Motor 1 - slightly longer to ensure dry)
- * Motor 2 (Inlet):  STEPS_PER_REV * 450
- * Motor 1 (Outlet): STEPS_PER_REV * 520 (slightly increased for better chamber drying)
+ *
+ * The multiplier is REVOLUTIONS, not steps:
+ *   Motor 2 (Inlet):  450 rev = 90,000 steps  = ~90 s at STEP_DELAY 1000
+ *   Motor 1 (Outlet): 520 rev = 104,000 steps = ~104 s at STEP_DELAY 1000
+ *                     (~15% longer than inlet for better chamber drying)
+ *
+ * One full cycle is therefore ~3.3 minutes of near-continuous stepping. That
+ * sustained energized time -- not the step rate -- is what heats the drivers.
  */
 void pumpSequence() {
   // Pump IN: Motor 2 (inlet) forward
   Serial.println("\n[PUMP SEQUENCE] Phase 1: INLET (Motor 2) - Pumping water IN...");
-  rotateSteps(2, (long)STEPS_PER_REV * 450L, true);
+  rotateSteps(2, (long)STEPS_PER_REV * 450L, true);  // 450 revolutions
   
   // Pause between pump cycles
   Serial.print("\n[PUMP SEQUENCE] Pausing for ");
@@ -226,7 +261,7 @@ void pumpSequence() {
   
   // Pump OUT: Motor 1 (outlet) forward - slightly longer duration to ensure chamber is dry
   Serial.println("\n[PUMP SEQUENCE] Phase 2: OUTLET (Motor 1) - Pumping water OUT...");
-  rotateSteps(1, (long)STEPS_PER_REV * 520L, true);
+  rotateSteps(1, (long)STEPS_PER_REV * 520L, true);  // 520 revolutions
   
   Serial.println("\n[PUMP SEQUENCE] Complete! Chamber should be dry.\n");
 }

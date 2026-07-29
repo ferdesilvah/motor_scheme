@@ -3,7 +3,7 @@
 ## ⚠️ CRITICAL: Motor Won't Move - First Check This!
 
 ### 1. **Power Supply** (Most Common Issue!)
-- [ ] Do you have a 12-36V DC power supply connected to the CNC Shield?
+- [ ] Do you have a 24V DC power supply connected to the CNC Shield?
 - [ ] Is the power connected to the shield's GND and +VCC pins (NOT USB power)?
 - [ ] USB power ALONE cannot drive the stepper motor - the shield needs dedicated power!
 
@@ -39,26 +39,31 @@ After uploading the new code, open Serial Monitor (COM5, 9600 baud) and send:
 ```
 >> test
 ```
-**Expected:** Motor electromagnet clicks/buzzes for 2 seconds
-- **If YES:** Wiring is correct, but motor power is missing!
-- **If NO:** Check Arduino pin wiring (D2, D5, D8)
+**Expected:** Motors energize for 2 seconds — shafts become hard to turn by hand
+- **If YES:** Enable path and current are working; check motor power if still no motion
+- **If NO:** Check Arduino pin wiring (D2, D5, D8) and Vref
 
-#### Step 2: Send `pulse`  
-```
->> pulse
-```
-**Expected:** You should hear/feel a single click from the motor
-- **If YES:** Motor stepping works, speed needs adjustment
-- **If NO:** Check motor wiring or power supply
+Note: with TMC2209 StealthChop this is **near-silent**. Judge it by holding torque, not
+by sound. If the shaft is enclosed in a pump head, rest a finger on the motor *body* —
+an energized stepper always vibrates slightly and warms up.
 
-#### Step 3: Send `fwd` then `start`
+#### Step 2: Send `start` and time it
 ```
->> fwd
 >> start
 ```
-**Expected:** Motor spins smoothly for 5 revolutions
-- **If YES:** Everything works! Adjust speed if needed
-- **If NO:** Check motor power supply voltage
+`start` runs Motor 1 for 100 revolutions = 20,000 steps.
+
+**Expected:** returns `Motor sequence complete` after ~20 s (20000 × STEP_DELAY)
+- **If ~20 s:** the Arduino is stepping correctly. The fault is downstream — motor
+  power, Vref, driver orientation, or motor wiring. Stop debugging the firmware.
+- **If instant:** step generation is broken. Check `STEP_DELAY` and `rotateSteps()`.
+
+This works even when nothing moves, because the firmware reports success either way.
+
+#### Step 3: Confirm current is actually flowing
+With the shaft inaccessible, watch the **supply's current readout** during `start`:
+- **Current jumps a few hundred mA** → coils are driven; any fault is mechanical
+- **Current flat at idle** → nothing reaching the coils; check Vref and orientation
 
 ---
 
@@ -72,7 +77,7 @@ Motor not moving?
 ├─ Can you send commands?
 │  └─ YES → Arduino works, check pins 2, 5, 8
 │  └─ NO  → Check USB cable, check Arduino in Device Manager
-├─ Is 12-36V supply plugged into shield?
+├─ Is 24V supply plugged into shield?
 │  └─ YES → Check voltage with multimeter
 │  └─ NO  → THIS IS YOUR PROBLEM! Connect power supply!
 ```
@@ -90,18 +95,32 @@ In `src/main.cpp`, change this line:
 - **Larger = Slower** (e.g., 2000)
 - **Typical range:** 500-2000 microseconds
 
+`STEP_DELAY` is the full step period, so `RPM = (1000000 / STEP_DELAY) / 200 * 60`.
+At 1000 µs that is 300 RPM. Below ~500 µs (600 RPM) a loaded pump head will
+usually stall — the motor buzzes, does not turn, and runs at its hottest.
+
 ---
 
-### 6. **Test with Single Pulses**
+### 6. **Confirm the Arduino Is Actually Stepping**
 
-To verify the motor responds without running it fully:
+There is no `pulse` command — earlier versions of this document listed one, but it was
+never implemented. The available commands are exactly those in the startup banner.
+
+Instead, **time the `start` command**. It runs 100 revolutions (20,000 steps), so its
+duration is a direct check on step generation:
+
 ```
->> pulse
->> pulse  
->> pulse
+expected duration = 20000 x STEP_DELAY
+                  = 20 s at STEP_DELAY 1000
 ```
 
-Each pulse = 1 step. Count clicks to verify motor is stepping.
+- **Takes ~20 s** → the Arduino is pulsing correctly. Any fault is downstream:
+  motor supply, driver, Vref, or motor wiring. Stop debugging the firmware.
+- **Returns instantly** → step generation is broken. Check `STEP_DELAY` and the
+  `rotateSteps()` loop.
+
+This isolates the Arduino from the hardware without a scope, and it works even when
+nothing is moving — the firmware reports success regardless of whether the motor turns.
 
 ---
 
@@ -109,12 +128,16 @@ Each pulse = 1 step. Count clicks to verify motor is stepping.
 
 | Command | Action |
 |---------|--------|
+| `pump`  | Full cycle: inlet 450 rev → 5 s pause → outlet 520 rev (~3.3 min) |
 | `test`  | Enable/disable test (2 seconds) - checks if motor gets power |
-| `pulse` | Send single step pulse |
-| `fwd`   | Set direction forward |
-| `rev`   | Set direction reverse |
-| `start` | Run pump (5 revolutions) |
-| `stop`  | Stop immediately |
+| `start` | Run Motor 1 (X, outlet) for 100 revolutions (~20 s) |
+| `start2`| Run Motor 2 (Y, inlet) for 100 revolutions (~20 s) |
+| `fwd1` / `rev1` | Set Motor 1 direction |
+| `fwd2` / `rev2` | Set Motor 2 direction |
+| `stop`  | Stop immediately (checked every step during a run) |
+
+These are the complete set, matching the startup banner. There is no `pulse`, `fwd`, or
+`rev` command despite earlier revisions of this document listing them.
 
 ---
 
@@ -123,18 +146,19 @@ Each pulse = 1 step. Count clicks to verify motor is stepping.
 | Problem | Likely Cause | Solution |
 |---------|-------------|----------|
 | No response | Arduino not connected | Check USB cable, COM port |
-| Motor doesn't move but Arduino works | No power supply | Connect 12-36V DC to shield |
+| Motor doesn't move but Arduino works | No power supply | Connect 24V DC to shield |
 | Clicking but no rotation | Motor wired wrong | Check A+/A-/B+/B- wire order |
 | Motor too slow/fast | STEP_DELAY too high/low | Adjust STEP_DELAY constant |
 | Motor "cogging" | Microstepping issue | Check DIP switch settings on shield |
-| Motor overheating | Current too high | Reduce current pot on A4988 |
+| Driver overheating | Vref too high | Reduce Vref; see CONFIGURATION.md |
+| Motor warm (60-80°C) | Normal for steppers | Not a fault — judge drivers, not motors |
 
 ---
 
 ## Wiring Diagram Reference
 
 ```
-12-36V Power Supply
+24V Power Supply
     ├─ Positive → CNC Shield VCC
     └─ Negative → CNC Shield GND
 
@@ -155,10 +179,10 @@ Stepper Motor (NEMA 17 typical)
 
 ## Still Not Working?
 
-1. Verify 12-36V DC supply voltage with multimeter
+1. Verify 24V DC supply voltage with multimeter
 2. Check all solder joints on CNC Shield for cold connections
 3. Verify stepper motor is not mechanically jammed
 4. Try a different USB cable for Arduino connection
-5. Double-check DIP switch settings on A4988 driver
+5. Double-check microstepping jumper settings under the driver
 
 Good luck! 🚀

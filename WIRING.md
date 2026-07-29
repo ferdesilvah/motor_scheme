@@ -2,7 +2,7 @@
 
 ## Power Supply Connection (CRITICAL!)
 ```
-12-36V DC Power Supply
+24V DC Power Supply
     │
     ├─ RED wire    → CNC Shield VCC (top right, marked +)
     └─ BLACK wire  → CNC Shield GND (bottom right)
@@ -40,18 +40,24 @@ For a peristaltic pump, you typically want:
 - Ability to reverse direction (for backflow)
 
 ## Verification Checklist
-- [ ] 12-36V power supply plugged in
+- [ ] 24V power supply plugged in **and switched on** (USB alone runs all serial
+      output normally while the coils get nothing)
+- [ ] Supply is 24V, not higher — TMC2209 maximum is ~29V
 - [ ] Arduino connected via USB
 - [ ] Wires not reversed
-- [ ] Motor connected to X-axis (A+/A-/B+/B-) not Y or Z
+- [ ] Driver orientation matches the socket silkscreen (backwards = instant failure)
+- [ ] Motor 1 on X-axis, Motor 2 on Y-axis (A+/A-/B+/B-)
 - [ ] No loose connections
-- [ ] A4988 heatsink in place (if installed)
+- [ ] Vref set on **both** drivers — they are independent
 
 ## Test Commands (in Serial Monitor at 9600 baud)
 ```
-test    → Verify power connection (2 sec enable/disable cycle)
-pulse   → Send single step (verify motor wiring)
-fwd     → Set forward direction
-start   → Run pump for 5 revolutions
-stop    → Stop immediately
+test    → Enable both motors 2 s, then disable (checks enable path)
+start   → Run Motor 1 (X) for 100 revolutions, ~20 s
+start2  → Run Motor 2 (Y) for 100 revolutions, ~20 s
+fwd1    → Set Motor 1 forward direction
+stop    → Stop immediately (checked every step during a run)
 ```
+
+There is no `pulse` command. To confirm the Arduino is stepping, time `start`: ~20 s
+means step generation is correct and any fault is downstream of the Arduino.

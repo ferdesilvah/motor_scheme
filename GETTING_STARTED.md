@@ -6,9 +6,9 @@ Step-by-step instructions for setting up and running the dual motor pump system.
 
 - Windows, macOS, or Linux
 - Arduino Uno R3
-- HiLetgo A4988 V3 CNC Shield
+- CNC Shield V3 with 2× TMC2209 drivers (24V supply, max ~29V)
 - 2× NEMA stepper motors (200 steps/rev)
-- 12-36V DC power supply
+- 24V DC power supply
 - USB cable for Arduino programming
 - Python 3.6+ (optional, for serial testing)
 
@@ -47,8 +47,8 @@ Or download ZIP and extract.
    - Motor 2 (inlet) → Y-axis connector (A+, A-, B+, B-)
 
 3. **Connect Power Supply**
-   - 12-36V (+) → Red screw terminal on shield
-   - 12-36V (-) → Black screw terminal on shield
+   - 24V (+) → Red screw terminal on shield
+   - 24V (-) → Black screw terminal on shield
    - Power supply (-) → Arduino GND (common ground)
 
 4. **Connect USB**
@@ -161,18 +161,23 @@ Both motors should spin during their respective phases.
 - Try different USB cable
 
 **"Motors not moving"**
-- Verify 12-36V power supply is ON
+- Verify 24V power supply is ON
 - Check wiring against WIRING.md
 - Run `test` command to verify enable signal
 
 **"Motors move too slow"**
-- Decrease `STEP_DELAY` in src/main.cpp (line ~13)
-- Try value 200 or 250 instead of 150
+- Decrease `STEP_DELAY` in src/main.cpp (line ~24)
+- Try 750 µs (400 RPM) instead of 1000 µs — watch for stalling
+
+**"Motors buzz or whine but don't turn"**
+- The motor is stalling. *Increase* `STEP_DELAY` to 1500-2000 µs
+- A loaded pump head will not track much above ~300-400 RPM
 
 **"Drivers getting hot"**
-- Increase `STEP_DELAY` to 300-500
-- Reduce step counts in pumpSequence() function
-- Check heatsinks are making contact
+- Check the Vref current pot first — it sets coil current regardless of speed
+- Increase `PUMP_PAUSE` to give the drivers cooling time
+- Reduce revolution counts in pumpSequence() to shorten time energized
+- Check heatsinks are making contact; add airflow
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed diagnostics.
 
@@ -198,7 +203,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed diagnostics.
 
 ## Performance Specs
 
-- **Speed**: 150 µs per step (adjustable)
+- **Speed**: 1000 µs per step ≈ 300 RPM (adjustable)
 - **Max Current**: ~1A per motor (depends on power supply)
 - **Resolution**: 200 steps/revolution (standard NEMA)
 - **Serial**: 9600 baud

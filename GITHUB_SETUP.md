@@ -62,7 +62,7 @@ git push -u origin main
    - `stepper-motor`
    - `pump`
    - `peristaltic`
-   - `a4988`
+   - `tmc2209`
    - `automation`
 
 ## Step 5: Enable Discussions (Optional)
@@ -136,7 +136,7 @@ platformio run -e uno --target upload
    ```
    - Initial stable release
    - Dual motor support (inlet/outlet)
-   - Thermal optimized (STEP_DELAY=150µs)
+   - Speed tuned to avoid stalling (STEP_DELAY=1000µs, ~300 RPM)
    - Complete documentation
    ```
 5. **Attach binary** (optional): `.pio/build/uno/firmware.hex`

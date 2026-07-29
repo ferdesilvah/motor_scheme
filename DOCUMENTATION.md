@@ -67,9 +67,9 @@ Complete documentation package for the Dual Motor Peristaltic Pump Control Syste
 
 ### Hardware
 - ✓ Dual NEMA stepper motors (inlet/outlet)
-- ✓ A4988 driver with heatsinks
+- ✓ 2× TMC2209 drivers @ Vref 0.50 V
 - ✓ Arduino Uno R3 microcontroller
-- ✓ 12-36V external power supply
+- ✓ 24V external power supply (TMC2209 max ~29V)
 - ✓ CNC Shield V3 for easy connectivity
 
 ### Software
